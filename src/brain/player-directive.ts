@@ -7,6 +7,19 @@ export type DirectiveCompatibility = "UNCONSTRAINED" | "COMPATIBLE" | "BLOCKED";
 export const FOLLOW_AUTONOMY_RADIUS = 3.5;
 export const HOLD_AUTONOMY_RADIUS = 2.75;
 
+/**
+ * How far he goes to meet a threat, in metres, as numbers a person can turn while he walks. Defaults are the
+ * researched ones; the only writer is an embedding Jaskinia window (src/app/jaskinia-knobs.ts).
+ */
+export const COURAGE = {
+  /** Left to himself, counted from the player. The rooms are 12 by 8 metres, so 15 means anywhere, as it always did. */
+  atWill: 15,
+  /** Told to follow, counted from the player. */
+  follow: FOLLOW_AUTONOMY_RADIUS,
+  /** Told to stay, counted from the place he was told to keep. */
+  hold: HOLD_AUTONOMY_RADIUS
+};
+
 export interface PlayerDirectiveSnapshot {
   kind: PlayerDirectiveKind;
   issuedTick: number;
@@ -110,7 +123,7 @@ export function arbitrateCompanionAction(input: {
     const compatibility = autonomousThreatWithin(
       autonomousProposal,
       input.playerPosition,
-      FOLLOW_AUTONOMY_RADIUS
+      COURAGE.follow
     );
 
     if (compatibility.compatible && autonomousProposal.target) {
@@ -123,7 +136,7 @@ export function arbitrateCompanionAction(input: {
         autonomousProposal,
         compatibility: "COMPATIBLE",
         constraintDistance: compatibility.distance,
-        constraintLimit: FOLLOW_AUTONOMY_RADIUS,
+        constraintLimit: COURAGE.follow,
         reason:
           "FOLLOW_ME acts as a leash rather than an autonomy kill-switch: the threat is inside the player-local response envelope, so local protection is compatible with the directive"
       };
@@ -140,7 +153,7 @@ export function arbitrateCompanionAction(input: {
         autonomousProposal.kind === "RESPOND_TO_THREAT" ? "BLOCKED" : "COMPATIBLE",
       constraintDistance: compatibility.distance,
       constraintLimit:
-        autonomousProposal.kind === "RESPOND_TO_THREAT" ? FOLLOW_AUTONOMY_RADIUS : null,
+        autonomousProposal.kind === "RESPOND_TO_THREAT" ? COURAGE.follow : null,
       reason:
         autonomousProposal.kind === "RESPOND_TO_THREAT"
           ? "FOLLOW_ME blocks this autonomous response because the proposed threat lies outside the player-local leash; local movement/recovery still owns execution"
@@ -156,7 +169,7 @@ export function arbitrateCompanionAction(input: {
     const compatibility = autonomousThreatWithin(
       autonomousProposal,
       directive.holdAnchor,
-      HOLD_AUTONOMY_RADIUS
+      COURAGE.hold
     );
 
     if (compatibility.compatible && autonomousProposal.target) {
@@ -169,7 +182,7 @@ export function arbitrateCompanionAction(input: {
         autonomousProposal,
         compatibility: "COMPATIBLE",
         constraintDistance: compatibility.distance,
-        constraintLimit: HOLD_AUTONOMY_RADIUS,
+        constraintLimit: COURAGE.hold,
         reason:
           "HOLD_HERE defines an area of responsibility rather than freezing cognition: the threat entered the hold envelope, so local response is compatible with the directive"
       };
@@ -186,7 +199,7 @@ export function arbitrateCompanionAction(input: {
         autonomousProposal.kind === "RESPOND_TO_THREAT" ? "BLOCKED" : "COMPATIBLE",
       constraintDistance: compatibility.distance,
       constraintLimit:
-        autonomousProposal.kind === "RESPOND_TO_THREAT" ? HOLD_AUTONOMY_RADIUS : null,
+        autonomousProposal.kind === "RESPOND_TO_THREAT" ? COURAGE.hold : null,
       reason:
         autonomousProposal.kind === "RESPOND_TO_THREAT"
           ? "HOLD_HERE blocks this autonomous response because the proposed threat lies outside the held responsibility envelope"
@@ -194,7 +207,8 @@ export function arbitrateCompanionAction(input: {
     };
   }
 
-  if (autonomousProposal.kind === "RESPOND_TO_THREAT" && autonomousProposal.target) {
+  const reach = autonomousThreatWithin(autonomousProposal, input.playerPosition, COURAGE.atWill);
+  if (reach.compatible && autonomousProposal.target) {
     return {
       source: "AUTONOMY",
       selectedKind: "RESPOND_TO_THREAT",
@@ -210,6 +224,7 @@ export function arbitrateCompanionAction(input: {
     };
   }
 
+  const tooFar = reach.distance !== null;
   return {
     source: "AUTONOMY",
     selectedKind: "REGROUP",
@@ -217,10 +232,11 @@ export function arbitrateCompanionAction(input: {
     target: { ...input.relationshipTarget },
     directive,
     autonomousProposal,
-    compatibility: "UNCONSTRAINED",
-    constraintDistance: null,
-    constraintLimit: null,
-    reason:
-      "AT_WILL leaves responsibility selection to the local brain; with no higher-priority proposal it maintains the player relationship"
+    compatibility: tooFar ? "BLOCKED" : "UNCONSTRAINED",
+    constraintDistance: reach.distance,
+    constraintLimit: tooFar ? COURAGE.atWill : null,
+    reason: tooFar
+      ? "AT_WILL, but the threat is farther from the player than he dares to go; he stays at the player's side until it comes closer"
+      : "AT_WILL leaves responsibility selection to the local brain; with no higher-priority proposal it maintains the player relationship"
   };
 }

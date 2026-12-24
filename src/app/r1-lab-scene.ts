@@ -42,7 +42,7 @@ import {
   R1WorkbenchSpatialStack,
   type R1WorkbenchSpatialDebug
 } from "../brain/r1-workbench-spatial-stack";
-import type { SpatialLocomotionDecision } from "../brain/spatial-locomotion";
+import { LOCOMOTION_CHARACTER, type SpatialLocomotionDecision } from "../brain/spatial-locomotion";
 import { A1AuthorityRuntime } from "../coordination/a1-authority-runtime";
 import { buildA1Situation } from "../coordination/a1-situation";
 import { RelationshipOrientationTracker } from "../coordination/relationship-orientation-tracker";
@@ -90,6 +90,7 @@ import type {
   WorldActionOutcome
 } from "../world/shared-danger-contract";
 import type {
+  ActorId,
   ActorSnapshot,
   MotionIntent,
   ScenarioId,
@@ -104,6 +105,7 @@ import {
   S1_SHARED_DANGER_RULES,
   S5_COOPERATIVE_EPISODE_RULES
 } from "../world/world";
+import { connectJaskinia } from "./jaskinia-knobs";
 import { isOwnerReviewSearch, isTeammateReviewSearch, ownerReviewAllowsPanelAction } from "./owner-review-mode";
 import { PlayerCommandHud } from "./player-command-hud";
 import { SharedDangerApparatusHud } from "./shared-danger-apparatus-hud";
@@ -114,7 +116,6 @@ const VIEW_HEIGHT = 800;
 const MAX_FRAME_SECONDS = 0.1;
 const TIME_SCALES = [0.25, 0.5, 1, 2] as const;
 const TRAIL_CAPACITY = 240;
-const EXPERIMENT_SPEED = 3;
 
 function axis(negative: Phaser.Input.Keyboard.Key, positive: Phaser.Input.Keyboard.Key): number {
   return (positive.isDown ? 1 : 0) - (negative.isDown ? 1 : 0);
@@ -273,6 +274,8 @@ export class R1LabScene extends Phaser.Scene {
   private readonly companionTrail: Vec2[] = [];
   private incidentNotice = "";
   private lastPostSignature = "";
+  /** Top speeds turned by hand; a reset keeps them. Empty unless a Jaskinia window plays this scene. */
+  private readonly turnedSpeeds = new Map<ActorId, number>();
 
   private keys!: Record<
     "w" | "a" | "s" | "d" | "up" | "down" | "left" | "right" |
@@ -338,6 +341,17 @@ export class R1LabScene extends Phaser.Scene {
       companionAction: Phaser.Input.Keyboard.KeyCodes.ENTER,
       withhold: Phaser.Input.Keyboard.KeyCodes.Q
     }) as typeof this.keys;
+
+    connectJaskinia({
+      bodySpeed: (actorId) => this.turnedSpeeds.get(actorId)
+        ?? SCENARIOS[this.scenarioId].actors.find((entry) => entry.id === actorId)!.speed,
+      setBodySpeed: (actorId, speed) => {
+        this.turnedSpeeds.set(actorId, speed);
+        this.world?.setActorSpeed(actorId, speed);
+      },
+      snapshot: () => this.snapshotValue,
+      restart: () => void this.loadScenario(this.scenarioId)
+    });
 
     void this.loadScenario(this.scenarioId);
   }
@@ -797,7 +811,7 @@ export class R1LabScene extends Phaser.Scene {
     const post = this.classifyPost(target, companionIntent.move, displacement);
 
     const refinedVelocity = evidence.continuity?.preferredVelocity
-      ?? (evidence.refinement ? scaled(evidence.refinement.refinedMove, EXPERIMENT_SPEED) : null);
+      ?? (evidence.refinement ? scaled(evidence.refinement.refinedMove, LOCOMOTION_CHARACTER.maxSpeed) : null);
     const actuator: CausalFrame["command"]["actuator"] = this.companionMode === "manual"
       ? "manual"
       : this.companionMode === "chase"
@@ -2495,6 +2509,7 @@ export class R1LabScene extends Phaser.Scene {
     const previous = this.world;
     try {
       const next = await LabWorld.create(id);
+      for (const [actorId, speed] of this.turnedSpeeds) next.setActorSpeed(actorId, speed);
       previous?.dispose();
       this.world = next;
       this.scenarioId = id;
