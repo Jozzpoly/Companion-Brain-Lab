@@ -148,6 +148,13 @@ export class RapierPhysicalWorld {
     this.world.free();
   }
 
+  /** The same body in the same place, with another top speed from the next step on. */
+  setActorSpeed(actorId: ActorId, speed: number): void {
+    const actor = this.actors.get(actorId);
+    if (!actor) throw new Error(`Missing actor for speed change: ${actorId}`);
+    actor.speed = speed;
+  }
+
   directTraversal(actorId: ActorId, target: Vec2): DirectTraversalResult {
     const actor = this.actors.get(actorId);
     if (!actor) throw new Error(`Missing actor for traversal query: ${actorId}`);

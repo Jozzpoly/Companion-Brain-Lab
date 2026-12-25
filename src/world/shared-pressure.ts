@@ -38,6 +38,32 @@ const OPEN_RESPONSE_RADIUS = 0.68;
 const OPEN_REQUIRED_RESPONSE_TICKS = 36;
 const OPEN_ACTIVE_DEADLINE_TICKS = 600;
 const DEFAULT_STEP_SECONDS = 1 / 60;
+const TICKS_PER_SECOND = 60;
+
+/**
+ * What keeps coming at the player in the open room, as numbers a person can turn while it walks. Defaults are the
+ * researched constants above; the only writer is an embedding Jaskinia window (src/app/jaskinia-knobs.ts).
+ */
+export const THREAT_CHARACTER = {
+  /** Metres per second. */
+  speed: OPEN_THREAT_SPEED,
+  /** Seconds of peace before the next one sets out. */
+  peaceSeconds: OPEN_ACTIVATION_DELAY_TICKS / TICKS_PER_SECOND,
+  /** Metres from which the companion already stops it. */
+  stopRadius: OPEN_RESPONSE_RADIUS,
+  /** Seconds he has to hold it before it gives up. */
+  holdSeconds: OPEN_REQUIRED_RESPONSE_TICKS / TICKS_PER_SECOND
+};
+
+function requiredResponseTicks(): number {
+  return Math.max(1, Math.round(THREAT_CHARACTER.holdSeconds * TICKS_PER_SECOND));
+}
+
+/** A slow threat, or one that has to be held longer, gets the time it needs: the deadline must not decide for the companion. */
+function activeDeadlineTicks(): number {
+  return Math.ceil(OPEN_ACTIVE_DEADLINE_TICKS * Math.max(1, OPEN_THREAT_SPEED / THREAT_CHARACTER.speed)) +
+    Math.max(0, requiredResponseTicks() - OPEN_REQUIRED_RESPONSE_TICKS);
+}
 
 const OPEN_THREAT_SPAWNS: readonly Vec2[] = [
   { x: 10.8, y: 2.0 },
@@ -75,7 +101,7 @@ export class SharedPressureLoop {
   private phaseValue: SharedPressurePhase = "QUIET";
   private cycleValue = 0;
   private targetValue: Vec2 | null = null;
-  private activationTickValue = OPEN_ACTIVATION_DELAY_TICKS;
+  private quietSinceTickValue = 0;
   private deadlineTickValue: number | null = null;
   private recoveryUntilTickValue: number | null = null;
   private responseTicksValue = 0;
@@ -93,6 +119,10 @@ export class SharedPressureLoop {
     if (!(stepSeconds > 0)) throw new Error("Shared pressure stepSeconds must be positive.");
   }
 
+  private activationTick(): number {
+    return this.quietSinceTickValue + Math.round(THREAT_CHARACTER.peaceSeconds * TICKS_PER_SECOND);
+  }
+
   snapshot(): SharedPressureSnapshot {
     const enabled = this.scenarioId === "open";
     return {
@@ -102,12 +132,12 @@ export class SharedPressureLoop {
       cycle: this.cycleValue,
       target: enabled ? cloneTarget(this.targetValue) : null,
       threatRadius: OPEN_THREAT_RADIUS,
-      threatSpeed: OPEN_THREAT_SPEED,
+      threatSpeed: THREAT_CHARACTER.speed,
       breachDistance: OPEN_BREACH_DISTANCE,
       threatDistanceToPlayer: enabled ? this.threatDistanceToPlayerValue : null,
-      responseRadius: OPEN_RESPONSE_RADIUS,
+      responseRadius: THREAT_CHARACTER.stopRadius,
       responseTicks: enabled ? this.responseTicksValue : 0,
-      requiredResponseTicks: OPEN_REQUIRED_RESPONSE_TICKS,
+      requiredResponseTicks: requiredResponseTicks(),
       deadlineTick: enabled ? this.deadlineTickValue : null,
       ticksUntilDeadline:
         enabled && this.phaseValue === "ACTIVE" && this.deadlineTickValue !== null
@@ -115,7 +145,7 @@ export class SharedPressureLoop {
           : null,
       ticksUntilActivation:
         enabled && this.phaseValue === "QUIET"
-          ? Math.max(0, this.activationTickValue - this.lastObservedTick)
+          ? Math.max(0, this.activationTick() - this.lastObservedTick)
           : null,
       lastResponder: enabled ? this.lastResponderValue : "none",
       lastOutcome: enabled ? this.lastOutcomeValue : "NONE",
@@ -132,7 +162,7 @@ export class SharedPressureLoop {
     if (!authored) throw new Error("Shared pressure threat spawn sequence is empty.");
     this.phaseValue = "ACTIVE";
     this.targetValue = { ...authored };
-    this.deadlineTickValue = snapshot.tick + OPEN_ACTIVE_DEADLINE_TICKS;
+    this.deadlineTickValue = snapshot.tick + activeDeadlineTicks();
     this.responseTicksValue = 0;
     this.lastResponderValue = "none";
     this.lastOutcomeValue = "NONE";
@@ -162,7 +192,7 @@ export class SharedPressureLoop {
     this.lastObservedTick = snapshot.tick;
     if (this.scenarioId !== "open") return this.snapshot();
 
-    if (this.phaseValue === "QUIET" && snapshot.tick >= this.activationTickValue) {
+    if (this.phaseValue === "QUIET" && snapshot.tick >= this.activationTick()) {
       this.beginActive(snapshot);
     }
 
@@ -189,7 +219,7 @@ export class SharedPressureLoop {
       }
 
       const companionEngaged =
-        distance(companionPosition, this.targetValue) <= OPEN_RESPONSE_RADIUS;
+        distance(companionPosition, this.targetValue) <= THREAT_CHARACTER.stopRadius;
       this.lastResponderValue = companionEngaged ? "companion" : "none";
 
       if (companionEngaged) {
@@ -200,7 +230,7 @@ export class SharedPressureLoop {
         this.targetValue = moveToward(
           this.targetValue,
           playerPosition,
-          OPEN_THREAT_SPEED * this.stepSeconds
+          THREAT_CHARACTER.speed * this.stepSeconds
         );
         threatDistanceToPlayer = distance(this.targetValue, playerPosition);
         this.reasonValue = "advancing threat is closing on the player; companion has not intercepted it yet";
@@ -217,7 +247,7 @@ export class SharedPressureLoop {
           "none",
           "advancing threat reached the player before the companion contained it"
         );
-      } else if (this.responseTicksValue >= OPEN_REQUIRED_RESPONSE_TICKS) {
+      } else if (this.responseTicksValue >= requiredResponseTicks()) {
         this.enterRecovery(
           snapshot,
           "CONTAINED",
@@ -247,7 +277,7 @@ export class SharedPressureLoop {
       this.responseTicksValue = 0;
       this.lastResponderValue = "none";
       this.threatDistanceToPlayerValue = null;
-      this.activationTickValue = snapshot.tick + OPEN_ACTIVATION_DELAY_TICKS;
+      this.quietSinceTickValue = snapshot.tick;
       this.reasonValue = "threat episode complete; ordinary player-companion relationship resumed";
     }
 

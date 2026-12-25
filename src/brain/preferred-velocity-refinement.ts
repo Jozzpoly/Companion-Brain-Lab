@@ -1,7 +1,7 @@
 import type { StaticTraversalQuery } from "../navigation/static-router";
 import type { Vec2 } from "../world/types";
 import {
-  S3_EXPERIMENT_MAX_SPEED,
+  LOCOMOTION_CHARACTER,
   S3_PLAYER_BUFFER,
   S3_PREDICTION_HORIZON_SECONDS,
   S3_STATIC_CLEARANCE,
@@ -138,8 +138,8 @@ export function refinePreferredVelocity(
   }
 
   const worldVelocity = {
-    x: refinedMove.x * S3_EXPERIMENT_MAX_SPEED,
-    y: refinedMove.y * S3_EXPERIMENT_MAX_SPEED
+    x: refinedMove.x * LOCOMOTION_CHARACTER.maxSpeed,
+    y: refinedMove.y * LOCOMOTION_CHARACTER.maxSpeed
   };
   const predicted = addScaled(decision.observation.companionPosition, worldVelocity, S3_PREDICTION_HORIZON_SECONDS);
   const traversal = query(

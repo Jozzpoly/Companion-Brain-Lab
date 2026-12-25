@@ -475,3 +475,14 @@ button, input { font: inherit; }
 @media (max-width: 980px) {
   #debug-panel { flex-basis: min(46vw, 460px); width: min(46vw, 460px); }
 }
+
+/* Half a screen, or a Jaskinia window beside its sliders: the world keeps the width and the workbench stands under it.
+   Side by side, 700 px left ten pixels of world in the Field Lab and half of what fits in R1. */
+@media (max-width: 760px) {
+  #lab-shell:not(:has(.is-owner-sandbox)) { flex-direction: column; }
+  #game-pane { flex: 1 1 67vw; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+  .squad-field-lab-hud { flex: 0 1 26vh; width: 100%; height: auto; border-right: 0; border-bottom: 1px solid rgba(88,166,255,.38); }
+  #debug-panel:not(.is-owner-sandbox) { flex: 0 1 38vh; width: 100%; border-left: 0; border-top: 1px solid #30363d; }
+  #debug-panel.is-collapsed:not(.is-owner-sandbox) { flex: 0 0 51px; width: 100%; }
+  .debug-panel-content, .squad-field-debug-content { height: calc(100% - 58px); }
+}

@@ -4,6 +4,7 @@ import {
   type StaticTraversalQuery
 } from "../navigation/static-router";
 import type { ActorSnapshot, MotionIntent, Vec2, WorldSnapshot } from "../world/types";
+import { S4_DEFAULT_MOTION_CONTINUITY } from "./motion-continuity";
 
 export const S3_SPATIAL_INTERVAL_TICKS = 3;
 export const S3_SENSOR_DIRECTIONS = 24;
@@ -18,6 +19,25 @@ export const S3_STATIC_CLEARANCE = S2C_ROUTE_CLEARANCE;
 export const S3_PLAYER_BUFFER = 0.18;
 const HARD_REJECT_SCORE = 1_000_000;
 const EPSILON = 1e-9;
+
+/**
+ * How he walks, as numbers a person can turn while he walks. Defaults are the researched constants of this
+ * file, so nothing moves until an embedding Jaskinia window turns one (src/app/jaskinia-knobs.ts).
+ */
+export const LOCOMOTION_CHARACTER = {
+  /** Top speed in metres per second. The World body has to be told too: LabWorld.setActorSpeed. */
+  maxSpeed: S3_EXPERIMENT_MAX_SPEED,
+  /** How far along his way he aims, 1 as researched: the bigger, the more of his top speed he uses. */
+  hurry: 1,
+  /** Seconds from standing to his top speed. */
+  startSeconds: S4_DEFAULT_MOTION_CONTINUITY.maxSpeed / S4_DEFAULT_MOTION_CONTINUITY.maxAcceleration,
+  /** Seconds from his top speed to standing; a long stop slides. */
+  stopSeconds: S4_DEFAULT_MOTION_CONTINUITY.maxSpeed / S4_DEFAULT_MOTION_CONTINUITY.maxBrakingAcceleration,
+  /** Seconds in which a push grows to its full strength; a slow one sways like a boat. */
+  softSeconds: S4_DEFAULT_MOTION_CONTINUITY.maxAcceleration / S4_DEFAULT_MOTION_CONTINUITY.maxJerk,
+  /** Price of moving when he is already at his place; below zero he cannot stand still. */
+  calm: 1.35
+};
 
 export type SpatialMotionState = "HOLD" | "ADVANCE" | "SIDESTEP" | "BACKOFF";
 
@@ -157,7 +177,10 @@ function routeGuidance(
   }
 
   const remainingDistance = plan.cost ?? distance(origin, fallback);
-  const requestedLookahead = Math.min(S3_ROUTE_LOOKAHEAD_DISTANCE, remainingDistance);
+  const requestedLookahead = Math.min(
+    S3_ROUTE_LOOKAHEAD_DISTANCE * LOCOMOTION_CHARACTER.hurry * (LOCOMOTION_CHARACTER.maxSpeed / S3_EXPERIMENT_MAX_SPEED),
+    remainingDistance
+  );
   let left = requestedLookahead;
   let cursor = { ...origin };
 
@@ -258,8 +281,8 @@ function scoreCandidate(options: {
   previousMove: Vec2;
 }): SpatialVelocityCandidate {
   const worldVelocity = {
-    x: options.move.x * S3_EXPERIMENT_MAX_SPEED,
-    y: options.move.y * S3_EXPERIMENT_MAX_SPEED
+    x: options.move.x * LOCOMOTION_CHARACTER.maxSpeed,
+    y: options.move.y * LOCOMOTION_CHARACTER.maxSpeed
   };
   const predictedPosition = addScaled(
     options.observation.companionPosition,
@@ -299,7 +322,7 @@ function scoreCandidate(options: {
     clearancePenalty: (1 - clearanceRatio) * 1.2,
     playerRiskPenalty: playerRisk * playerRisk * playerRiskWeight,
     continuityPenalty: continuity * 0.38,
-    unnecessaryMotionPenalty: options.speedFraction * nearRelationship * 1.35
+    unnecessaryMotionPenalty: options.speedFraction * nearRelationship * LOCOMOTION_CHARACTER.calm
   };
   const score = rejectionReason
     ? HARD_REJECT_SCORE
@@ -326,7 +349,7 @@ function candidateSpeedFractions(observation: SpatialObservation): number[] {
   const values = [...S3_SPEED_LEVELS] as number[];
   if (observation.routeRemainingDistance > 0.03) {
     const adaptive = clamp(
-      observation.routeLookaheadDistance / (S3_EXPERIMENT_MAX_SPEED * S3_PREDICTION_HORIZON_SECONDS),
+      observation.routeLookaheadDistance / (LOCOMOTION_CHARACTER.maxSpeed * S3_PREDICTION_HORIZON_SECONDS),
       0.08,
       1
     );

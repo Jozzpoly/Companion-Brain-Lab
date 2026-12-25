@@ -374,6 +374,9 @@ export class SquadFieldLabScene extends Phaser.Scene {
         }
       }
     });
+    // The HUD has just taken its share of the window: measure again, so the world fits what is left of a narrow one.
+    this.scale.getParentBounds();
+    this.scale.refresh();
 
     const keyboard = this.input.keyboard;
     if (!keyboard) throw new Error("Squad Field Lab requires keyboard input.");

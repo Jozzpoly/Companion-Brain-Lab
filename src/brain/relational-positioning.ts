@@ -12,6 +12,29 @@ const MOTOR_SLOW_RADIUS = 0.65;
 const HYSTERESIS_MARGIN = 0.28;
 const INVALID_SCORE = 1_000_000;
 const HOLD_CURRENT_SLOT = "hold-current";
+const TICKS_PER_SECOND = 60;
+
+/**
+ * Where he wants to be next to the player, as numbers a person can turn while he walks.
+ * Defaults are the researched constants above, so tests, probes and pinned specimens read what they
+ * always read. The only writer is an embedding Jaskinia window (src/app/jaskinia-knobs.ts).
+ */
+export const RELATIONSHIP_CHARACTER = {
+  /** Metres he keeps between himself and the player. */
+  distance: PREFERRED_RADIUS,
+  /** Price of a place in front of the player; below zero he likes to lead. */
+  frontPenalty: 6,
+  /** Price of every metre he has to walk to a better place. */
+  travelCost: 0.25,
+  /** How much better another place must be before he leaves his own. */
+  stubbornness: HYSTERESIS_MARGIN,
+  /** Seconds between two thoughts about where he should be. */
+  thinkSeconds: TACTICAL_INTERVAL_TICKS / TICKS_PER_SECOND
+};
+
+function thinkIntervalTicks(): number {
+  return Math.max(1, Math.round(RELATIONSHIP_CHARACTER.thinkSeconds * TICKS_PER_SECOND));
+}
 
 interface SlotDefinition {
   id: string;
@@ -186,14 +209,14 @@ export function evaluateRelationalCandidates(
   return SLOT_DEFINITIONS.map((definition) => {
     const offsetDirection = rotate(forward, definition.angle);
     const position = {
-      x: player.position.x + offsetDirection.x * PREFERRED_RADIUS,
-      y: player.position.y + offsetDirection.y * PREFERRED_RADIUS
+      x: player.position.x + offsetDirection.x * RELATIONSHIP_CHARACTER.distance,
+      y: player.position.y + offsetDirection.y * RELATIONSHIP_CHARACTER.distance
     };
     const valid = candidateIsClear(snapshot, position, companion.radius);
     const frontness = Math.max(0, offsetDirection.x * forward.x + offsetDirection.y * forward.y);
     const terms: CandidateScoreTerms = {
-      frontPenalty: frontness * frontness * 6,
-      travelCost: distance(companion.position, position) * 0.25,
+      frontPenalty: frontness * frontness * RELATIONSHIP_CHARACTER.frontPenalty,
+      travelCost: distance(companion.position, position) * RELATIONSHIP_CHARACTER.travelCost,
       switchCost: previousSlot !== null && previousSlot !== definition.id ? 0.12 : 0,
       invalidPenalty: valid ? 0 : INVALID_SCORE
     };
@@ -221,7 +244,7 @@ export function selectRelationalCandidate(
   }
 
   const previous = previousSlot === null ? undefined : valid.find((candidate) => candidate.slot === previousSlot);
-  if (previous && previous.score <= best.score + HYSTERESIS_MARGIN) {
+  if (previous && previous.score <= best.score + RELATIONSHIP_CHARACTER.stubbornness) {
     return {
       candidate: previous,
       reason: previous.slot === best.slot
@@ -278,7 +301,7 @@ export class RelationalPositioningBrain {
   private selectedSlot: string | null = null;
   private decisionValue: RelationalDecision | null = null;
   private reconsiderationCount = 0;
-  private nextReconsiderTick = 0;
+  private reconsideredTick = 0;
 
   reset(): void {
     this.lastPlayerDirection = { x: 1, y: 0 };
@@ -287,7 +310,7 @@ export class RelationalPositioningBrain {
     this.selectedSlot = null;
     this.decisionValue = null;
     this.reconsiderationCount = 0;
-    this.nextReconsiderTick = 0;
+    this.reconsideredTick = 0;
   }
 
   intent(snapshot: WorldSnapshot): MotionIntent {
@@ -296,7 +319,7 @@ export class RelationalPositioningBrain {
   }
 
   decision(snapshot: WorldSnapshot): RelationalDecision {
-    if (this.decisionValue === null || snapshot.tick >= this.nextReconsiderTick) {
+    if (this.decisionValue === null || snapshot.tick >= this.reconsideredTick + thinkIntervalTicks()) {
       this.reconsiderLegacy(snapshot);
     }
     if (!this.decisionValue) throw new Error("Relational brain failed to produce a decision.");
@@ -322,7 +345,7 @@ export class RelationalPositioningBrain {
       this.hasOwnerSemanticFrame = true;
     }
 
-    if (this.decisionValue === null || snapshot.tick >= this.nextReconsiderTick) {
+    if (this.decisionValue === null || snapshot.tick >= this.reconsideredTick + thinkIntervalTicks()) {
       this.reconsiderSemantic(snapshot);
     }
     if (!this.decisionValue) throw new Error("Relational brain failed to produce a semantic decision.");
@@ -368,6 +391,7 @@ export class RelationalPositioningBrain {
     const candidates = evaluateRelationalCandidates(snapshot, this.lastPlayerDirection, this.selectedSlot);
     const hasValidCandidate = candidates.some((candidate) => candidate.valid);
     this.reconsiderationCount += 1;
+    this.reconsideredTick = snapshot.tick;
 
     if (!hasValidCandidate) {
       const companion = actor(snapshot, "companion");
@@ -388,7 +412,6 @@ export class RelationalPositioningBrain {
         reason: "NO_VALID_RELATIONAL_SLOT: all legacy slots are currently illegal; hold current position and reconsider",
         ...(semanticFrame ? { semanticFrame: { ...semanticFrame } } : {})
       };
-      this.nextReconsiderTick = snapshot.tick + TACTICAL_INTERVAL_TICKS;
       return;
     }
 
@@ -406,7 +429,6 @@ export class RelationalPositioningBrain {
       reason: selection.reason,
       ...(semanticFrame ? { semanticFrame: { ...semanticFrame } } : {})
     };
-    this.nextReconsiderTick = snapshot.tick + TACTICAL_INTERVAL_TICKS;
   }
 }
 

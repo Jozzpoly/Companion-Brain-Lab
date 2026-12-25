@@ -31,6 +31,8 @@ Dependency cleanup 2026-11-10: default npm 10.9.9 peer resolution crashed inside
 
 The small `index.html` is now only a document/layout shell. Shared R1/Field Lab styles are in `src/app/workbench-shell.css`; the separate actual views live in `src/app/r1-lab-scene.ts`, `src/app/squad-field-lab-scene.ts` and their respective HUD/panel modules. Scene selection occurs dynamically in `src/main.ts`, with historical R1 debug bridge setup behind `src/app/r1-runtime-entry.ts`. Do not assume the default R1 URL is the active Field Lab or that shared shell CSS is final UX.
 
+Embedded in a Jaskinia window (the Owner's home for his games), the ordinary R1 scene hands over 19 live numbers of the companion, the player and the threat: `src/app/jaskinia-knobs.ts` names them, and `RELATIONSHIP_CHARACTER`, `LOCOMOTION_CHARACTER`, `COURAGE` and `THREAT_CHARACTER` hold them next to the researched constants they start from. Once the home has answered, `N` and `T` are its keys (sliders and shelf), and DIRECT / NATURAL and time scale stay on their panel buttons. Outside that window, and on every research surface opened with a flag set to `1`, nothing connects and nothing is loaded.
+
 ## CI and releases
 
 - `validate` runs on main pushes and PRs; machine quality only.

@@ -178,7 +178,7 @@ export class LabWorld {
   private readonly taskPressureRulesValue: TaskPressureRules | null;
 
   private constructor(
-    private readonly scenarioSpecValue: ScenarioSpec,
+    private scenarioSpecValue: ScenarioSpec,
     private readonly physical: RapierPhysicalWorld,
     private readonly sharedPressureLoop: SharedPressureLoop
   ) {
@@ -221,6 +221,17 @@ export class LabWorld {
 
   dispose(): void {
     this.physical.dispose();
+  }
+
+  /** Creator edit of a running World: the body stays where it is, its top speed and its declared capability change together. */
+  setActorSpeed(actorId: ActorId, speed: number): void {
+    const next: ScenarioSpec = {
+      ...this.scenarioSpecValue,
+      actors: this.scenarioSpecValue.actors.map((entry) => entry.id === actorId ? { ...entry, speed } : entry)
+    };
+    movementCapabilityFromScenario(next, actorId); // refuses a speed that is not positive and finite
+    this.scenarioSpecValue = next;
+    this.physical.setActorSpeed(actorId, speed);
   }
 
   actorMovementCapability(actorId: ActorId): MovementCapability {

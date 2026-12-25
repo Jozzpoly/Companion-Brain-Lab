@@ -22,7 +22,7 @@ import type {
   R1SpatialRepairEvidence
 } from "./r1-hard-comfort-spatial";
 import {
-  S3_EXPERIMENT_MAX_SPEED,
+  LOCOMOTION_CHARACTER,
   type SpatialLocomotionDecision
 } from "./spatial-locomotion";
 
@@ -51,8 +51,8 @@ export type R1WorkbenchSpatialIntentInput = Omit<R1SpatialLocomotionInput, "prev
 
 function intentVelocity(intent: MotionIntent): Vec2 {
   return {
-    x: intent.move.x * S3_EXPERIMENT_MAX_SPEED,
-    y: intent.move.y * S3_EXPERIMENT_MAX_SPEED
+    x: intent.move.x * LOCOMOTION_CHARACTER.maxSpeed,
+    y: intent.move.y * LOCOMOTION_CHARACTER.maxSpeed
   };
 }
 
@@ -106,7 +106,7 @@ export class R1WorkbenchSpatialStack {
         const frame = this.evaluateShadow({
           snapshot: input.snapshot,
           query: input.query,
-          physicalSpeedCapability: S3_EXPERIMENT_MAX_SPEED,
+          physicalSpeedCapability: LOCOMOTION_CHARACTER.maxSpeed,
           history: this.shadowHistory,
           legacyRelationshipTarget: input.shadowLegacyRelationshipTarget ?? input.relationshipTarget,
           legacyPreferredVelocity: preferred?.selectedVelocity ?? null,

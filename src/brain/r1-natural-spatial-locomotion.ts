@@ -7,12 +7,12 @@ import {
   type R1SpatialRepairEvidence
 } from "./r1-hard-comfort-spatial";
 import {
+  LOCOMOTION_CHARACTER,
   S3_EXPERIMENT_MAX_SPEED,
   type SpatialLocomotionDecision
 } from "./spatial-locomotion";
 import {
   MotionContinuityController,
-  S4_DEFAULT_MOTION_CONTINUITY,
   type MotionContinuityConfig,
   type MotionContinuityStepResult
 } from "./motion-continuity";
@@ -46,13 +46,26 @@ function companionState(input: Omit<R1SpatialLocomotionInput, "previousMove">): 
 export class R1NaturalSpatialLocomotionBrain {
   private readonly preferredBrain = new R1HardComfortSpatialBrain();
   private readonly continuity = new MotionContinuityController();
-  private readonly config: MotionContinuityConfig;
+  private readonly fixedConfig: MotionContinuityConfig | null;
   private refinementValue: PreferredVelocityRefinement | null = null;
   private continuityValue: MotionContinuityStepResult | null = null;
   private constraintValue: FinalCommandConstraintResult | null = null;
 
-  constructor(config: MotionContinuityConfig = S4_DEFAULT_MOTION_CONTINUITY) {
-    this.config = { ...config, maxSpeed: S3_EXPERIMENT_MAX_SPEED };
+  constructor(config: MotionContinuityConfig | null = null) {
+    this.fixedConfig = config ? { ...config, maxSpeed: S3_EXPERIMENT_MAX_SPEED } : null;
+  }
+
+  /** An explicit config stays as given; without one he moves by his live character. */
+  private get config(): MotionContinuityConfig {
+    if (this.fixedConfig) return this.fixedConfig;
+    const { maxSpeed, startSeconds, stopSeconds, softSeconds } = LOCOMOTION_CHARACTER;
+    const maxAcceleration = maxSpeed / startSeconds;
+    return {
+      maxSpeed,
+      maxAcceleration,
+      maxBrakingAcceleration: maxSpeed / stopSeconds,
+      maxJerk: maxAcceleration / softSeconds
+    };
   }
 
   reset(): void {
