@@ -61,6 +61,8 @@ export interface JaskiniaScene {
   setBodySpeed(actorId: ActorId, speed: number): void;
   snapshot(): WorldSnapshot | null;
   restart(): void;
+  /** N and T stop being the scene's own keys. */
+  releaseKeys(): void;
 }
 
 declare global {
@@ -136,5 +138,9 @@ export function connectJaskinia(scene: JaskiniaScene): void {
         : null;
     },
     odNowa: () => scene.restart()
-  })).catch(() => {});
+  })).then((work) => {
+    // Over every game there N opens the sliders and T a shelf. Here N would quietly switch to DIRECT, where three of the
+    // five sliders under "Jak się rusza" do nothing. So once the home has answered it gets both keys; the buttons stay.
+    if (work) scene.releaseKeys();
+  }).catch(() => {});
 }

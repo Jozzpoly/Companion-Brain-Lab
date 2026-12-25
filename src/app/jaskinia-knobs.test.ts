@@ -21,7 +21,8 @@ const numbers = companionNumbers({
   bodySpeed: (actorId) => speeds[actorId],
   setBodySpeed: (actorId, speed) => { speeds[actorId] = speed; },
   snapshot: () => null,
-  restart: () => {}
+  restart: () => {},
+  releaseKeys: () => {}
 });
 const researched = JSON.parse(JSON.stringify(numbers)) as typeof numbers;
 

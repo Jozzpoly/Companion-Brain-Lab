@@ -350,7 +350,10 @@ export class R1LabScene extends Phaser.Scene {
         this.world?.setActorSpeed(actorId, speed);
       },
       snapshot: () => this.snapshotValue,
-      restart: () => void this.loadScenario(this.scenarioId)
+      restart: () => void this.loadScenario(this.scenarioId),
+      releaseKeys: () => {
+        for (const key of [this.keys.natural, this.keys.time]) keyboard.removeKey(key, true, true);
+      }
     });
 
     void this.loadScenario(this.scenarioId);
